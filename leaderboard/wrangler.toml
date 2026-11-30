@@ -1,0 +1,12 @@
+name = "air-mail-scores"
+main = "worker.mjs"
+compatibility_date = "2025-04-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Scoreboard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Scoreboard"]
