@@ -248,3 +248,27 @@
 
 /* City illustrations are the map targets; suppress the former pin layer. */
 #globe .place-marker { display: none; }
+
+.atlas-stage {
+  position: relative; isolation: isolate; margin-top: 16px;
+  background: radial-gradient(ellipse at 50% 54%, color-mix(in srgb, #91bbc0 17%, var(--surface)), var(--surface) 79%);
+  border: 1px solid var(--line); border-radius: 14px;
+}
+.atlas-stage #globe { max-height: min(68vh, 650px); aspect-ratio: 640 / 600; }
+.atlas-stage .pixel-globe { filter: none; }
+.atlas-stage #globe .ocean, .atlas-stage #globe .local-sea { fill: #438b9e; stroke: #488b98; }
+.atlas-stage #globe .land, .atlas-stage #globe .local-land { fill: #c4c6c2; stroke: #9ea6a0; }
+.atlas-stage .country-souvenir:focus-visible > ellipse { stroke-width: 3; }
+.atlas-stage .souvenir-tooltip { color: var(--ink); background: var(--surface); border-color: var(--line); }
+.atlas-stage .souvenir-tooltip small, .atlas-stage .souvenir-caption { color: var(--muted); }
+.atlas-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; padding: 12px 0; color: var(--muted); font-size: 12px; }
+.atlas-key .ink-visited::before, .atlas-key .ink-unvisited::before {
+  content: ''; display: inline-block; margin-right: 6px; width: 9px; height: 9px; border-radius: 2px;
+}
+.ink-visited::before { background: linear-gradient(120deg,#91b86e 0 50%,#daba72 50%); }
+.ink-unvisited::before { background: #c4c6c2; }
+.atlas-tip { margin-left: auto; }
+.atlas-stage + .atlas-key + .globe-controls { padding-top: 9px; border-top: 1px solid var(--line); }
+.atlas-stage ~ .globe-controls button { min-height: 38px; min-width: 38px; background: var(--surface); }
+@media (pointer: coarse) { .atlas-stage ~ .globe-controls button { min-height: 44px; min-width: 44px; } }
+@media (max-width: 480px) { .atlas-tip { margin-left: 0; } .globe-controls span { flex-basis: 100%; } }

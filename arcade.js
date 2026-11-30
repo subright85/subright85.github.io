@@ -1,4 +1,4 @@
-import {createAirMailBoard} from './arcade-board.js';
+import {createAirMailBoard} from './arcade-board.js?v=2';
 import {drawMailPlane} from './air-mail-art.js';
 
 export async function mountAirMail(host) {

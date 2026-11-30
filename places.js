@@ -19,7 +19,6 @@ async function initializeGlobe() {
       pinGroups.get(key).events.push(place);
     });
     const pinPlaces = [...pinGroups.values()];
-    const placeById = new Map(places.map(place => [place.id, place]));
     const detail = document.querySelector('#place-detail');
     const choiceButtons = new Map();
     const svg = d3.select('#globe');
@@ -29,12 +28,9 @@ async function initializeGlobe() {
     function loadDetailCoast() {
       if (!detailCoastRequest) detailCoastRequest = fetch('assets/maps/land-detail.json?v=1').then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(data => { detailCoast = data.features[0]; scheduleDraw(); }).catch(() => { detailCoastRequest = null; });
     }
-    const gradient = svg.append('defs').append('radialGradient').attr('id', 'ocean-color').attr('gradientUnits', 'userSpaceOnUse').attr('cx', 224).attr('cy', 150).attr('r', 544);
-    gradient.append('stop').attr('offset', '0%').attr('stop-color', '#b3e6ee');
-    gradient.append('stop').attr('offset', '100%').attr('stop-color', '#438fbc');
+    svg.append('defs');
     const pixelGlobe = createPixelGlobe(svg, projection);
     svg.append('path').datum({type: 'Sphere'}).attr('class', 'ocean');
-    svg.append('path').datum(d3.geoGraticule().step([15, 15])()).attr('class', 'graticule');
     svg.append('g').selectAll('path').data(world.features).join('path').attr('class', 'land').attr('id', 'land-outline');
     // Clip colored administrative areas to the land actually shown at this zoom.
     // Keep source polygons intact: municipal limits can legitimately include water.
@@ -93,31 +89,24 @@ async function initializeGlobe() {
     contextLayer.raise(); contextLabels.raise();
     const countryLines = svg.append('path').datum(countryBorders).attr('class', 'country-boundaries').attr('mask', 'url(#visible-land)').attr('aria-hidden', 'true');
 
-    const geographicPaths = svg.selectAll('.ocean, .graticule, .land, .visit-area, .country-boundaries');
+    const geographicPaths = svg.selectAll('.ocean, .land, .visit-area, .country-boundaries');
     const countryDecorations = createCountryDecorations(svg, projection, countryTopology, pinPlaces, selectPlace);
-    const markers = svg.append('g').attr('display', 'none').attr('aria-hidden', 'true').selectAll('g').data(pinPlaces).join('g')
-      .attr('class', p => `place-marker ${p.status}`).attr('role', 'button')
-      .attr('aria-label', p => `${p.city}, ${p.country}. ${placeCategory(p)}${p.status === 'conference' ? '. Conference location; visit unconfirmed' : ''}`)
-      .on('click', (event, p) => selectPlace(p)).on('keydown', (event, p) => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectPlace(p); }
-      });
-    markers.append('title').text(p => `${p.city} · ${placeCategory(p)}`);
-    markers.append('circle').attr('class', 'pin-hit').attr('cy', -9).attr('r', 13);
-    markers.append('path').attr('class', 'pin-body').attr('d', 'M0 1C-2-2-8-7-8-12a8 8 0 1 1 16 0C8-7 2-2 0 1Z');
-    markers.append('circle').attr('class', 'pin-center').attr('cy', -12).attr('r', 2.8);
     let selected = null;
     const rotationButton = document.querySelector('#rotate-globe');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let rotating = !reducedMotion.matches;
     let rotationTimer = null;
-    let globeVisible = true;
+    let globeVisible = true, hoveringArt = false;
+    svg.selectAll('.country-souvenir')
+      .on('pointerenter.rotation', event => { if (event.pointerType === 'mouse') { hoveringArt = true; updateRotation(); } })
+      .on('pointerleave.rotation', () => { hoveringArt = false; updateRotation(); });
     let lastRotation = 0;
     function updateRotation() {
       clearTimeout(rotationTimer);
       rotationTimer = null;
       rotationButton.textContent = rotating ? 'Pause rotation' : 'Resume rotation';
       rotationButton.setAttribute('aria-pressed', String(rotating));
-      if (!rotating || document.hidden || !globeVisible) return;
+      if (!rotating || document.hidden || !globeVisible || hoveringArt) return;
       lastRotation = performance.now();
       rotationTimer = setTimeout(rotateFrame, 50);
     }
@@ -157,7 +146,7 @@ async function initializeGlobe() {
       syncSelection(); scheduleDraw();
     }
     function draw(projectionChanged) {
-      if (projectionChanged) { svg.select('#land-outline').datum(projection.scale() > 1000 && detailCoast ? detailCoast : world.features[0]); geographicPaths.attr('d', path); }
+      if (projectionChanged && projection.scale() > 1000) { svg.select('#land-outline').datum(projection.scale() > 1000 && detailCoast ? detailCoast : world.features[0]); geographicPaths.attr('d', path); }
       const center = projection.invert([320, 300]);
       const localView = projection.scale() > 1500;
       const pixelView = projection.scale() <= 1000;
@@ -166,7 +155,7 @@ async function initializeGlobe() {
       const visitedCountries = countryDecorations.draw(p => p.events.some(event => event.status !== 'conference'), selected);
       if (pixelView) pixelGlobe.draw(world, countryBorders, visitedCountries);
       countryLines.attr('display', localView ? 'none' : null);
-      if (projectionChanged) {
+      if (projectionChanged && !pixelView) {
         maskBase.datum(projection.scale() > 1000 && detailCoast ? detailCoast : world.features[0]).attr('d', path);
         maskCoverage.datum(localView ? localCoverage : null).attr('d', path);
         maskCoast.datum(localView ? localCoast : null).attr('d', path);
@@ -187,17 +176,12 @@ async function initializeGlobe() {
           d3.select(this).attr('x', x).attr('y', y).attr('display', visible ? null : 'none');
         });
       }
-      markers.each(function(p) {
-        const visible = d3.geoDistance(center, p.coordinates) < Math.PI / 2;
-        const point = projection(p.coordinates);
-        d3.select(this).attr('transform', `translate(${point[0]},${point[1]}) scale(.8)`).attr('display', visible ? null : 'none')
-          .attr('tabindex', visible ? 0 : -1).classed('selected', p.city === placeById.get(selected)?.city && p.country === placeById.get(selected)?.country);
-      });
     }
     function selectPlace(p) {
       pauseRotation();
       selected = p.id;
-      if (projection.scale() <= 1500 || d3.geoDistance(projection.invert([320,300]), p.coordinates) > .15) projection.rotate([-p.coordinates[0], -p.coordinates[1]]).scale(274);
+      const [lon, lat] = countryDecorations.anchorFor(p);
+      projection.rotate([-lon, -lat]);
       syncSelection();
       detail.replaceChildren(); detail.hidden = false;
       const flag = p.country_code ? [...p.country_code].map(letter => String.fromCodePoint(127397 + letter.charCodeAt(0))).join('') + ' ' : '';
@@ -260,12 +244,54 @@ async function initializeGlobe() {
       countryList.append(countryDetails);
     });
     document.querySelector('#close-place').addEventListener('click', () => { detail.hidden = true; });
-    svg.call(d3.drag().on('start', pauseRotation).on('drag', event => {
+    svg.call(d3.drag().container(svg.node()).clickDistance(4).filter(event => !event.button && (!event.touches || event.touches.length === 1)).on('start', pauseRotation).on('drag', event => {
+      if (event.sourceEvent.touches?.length > 1) return;
       const rotation = projection.rotate(); const factor = 60 / projection.scale();
       projection.rotate([rotation[0] + event.dx * factor, Math.max(-85, Math.min(85, rotation[1] - event.dy * factor))]); scheduleDraw();
     }).on('end', () => { if (projection.scale() > 1500) loadNearestRegion(); }));
-    function zoom(factor) { pauseRotation(); if (projection.scale() * factor > 1000) loadDetailCoast(); projection.scale(Math.max(180, Math.min(1000000, projection.scale() * factor))); if (projection.scale() > 1500) loadNearestRegion(); scheduleDraw(); }
-    svg.on('wheel', event => { event.preventDefault(); zoom(Math.exp(-event.deltaY * .001)); }, {passive: false});
+    function zoom(factor, point = projection.translate(), anchor) {
+      pauseRotation();
+      const center = projection.translate();
+      const inside = Math.hypot(point[0] - center[0], point[1] - center[1]) < projection.scale() * .96;
+      const target = anchor || (inside ? projection.invert(point) : null);
+      projection.scale(Math.max(180, Math.min(1000000, projection.scale() * factor)));
+      // Keep the geography beneath the cursor or pinch midpoint in place.
+      if (target && Math.hypot(point[0] - center[0], point[1] - center[1]) < projection.scale() * .96) {
+        for (let i = 0; i < 4; i++) {
+          const [lon, lat] = projection.invert(point);
+          const rotation = projection.rotate();
+          projection.rotate([rotation[0] + lon - target[0], Math.max(-89, Math.min(89, rotation[1] + lat - target[1]))]);
+        }
+      }
+      if (projection.scale() > 1000) loadDetailCoast();
+      if (projection.scale() > 1500) loadNearestRegion();
+      scheduleDraw();
+    }
+    svg.on('wheel', event => {
+      event.preventDefault();
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 600 : 1);
+      zoom(Math.exp(-Math.max(-500, Math.min(500, pixels)) * .0015), d3.pointer(event, svg.node()));
+    }, {passive: false});
+    let pinch;
+    function fingers(event) {
+      const [a, b] = d3.pointers(event.touches, svg.node());
+      return {mid: [(a[0]+b[0])/2, (a[1]+b[1])/2], gap: Math.hypot(a[0]-b[0], a[1]-b[1])};
+    }
+    // Capture two-finger gestures before the one-finger rotation handler.
+    svg.on('touchstart.pinch', event => {
+      if (event.touches.length !== 2) return;
+      const {mid, gap} = fingers(event);
+      const [cx, cy] = projection.translate();
+      pinch = {gap, anchor: Math.hypot(mid[0]-cx, mid[1]-cy) < projection.scale() * .96 ? projection.invert(mid) : null};
+    }, {capture: true, passive: true});
+    svg.on('touchmove.pinch', event => {
+      if (!pinch || event.touches.length !== 2) return;
+      event.preventDefault();
+      const {mid, gap} = fingers(event);
+      if (pinch.gap && gap) zoom(gap / pinch.gap, mid, pinch.anchor);
+      pinch.gap = gap;
+    }, {capture: true, passive: false});
+    svg.on('touchend.pinch touchcancel.pinch', () => { pinch = null; }, {capture: true});
     svg.on('keydown', event => {
       const rotation = projection.rotate(); let handled = true;
       const step = Math.min(10, 2800 / projection.scale());

@@ -6,10 +6,12 @@
 <script src="theme.js?v=1"></script>
 <title>Places · Sungchul Kim</title>
 <meta name="description" content="Places in Sungchul Kim's life and research.">
-<link rel="icon" href="assets/favicon.svg?v=4"><link rel="stylesheet" href="style.css?v=12"><link rel="stylesheet" href="places.css?v=28">
-<script src="assets/vendor/d3.v7.min.js" defer></script><script src="assets/vendor/topojson-client.min.js" defer></script><script src="render-utils.js?v=9" defer></script><script src="places.js?v=25" defer></script>
+<link rel="icon" href="assets/favicon.svg?v=4"><link rel="stylesheet" href="style.css?v=12"><link rel="stylesheet" href="places.css?v=29">
+<script src="assets/vendor/d3.v7.min.js" defer></script><script src="assets/vendor/topojson-client.min.js" defer></script><script src="render-utils.js?v=10" defer></script><script src="places.js?v=26" defer></script>
 <link rel="stylesheet" href="theme.css?v=3">
 <link rel="stylesheet" href="easter-egg.css?v=2"><script src="journey-crypto.js?v=1" defer></script><script src="easter-egg.js?v=1" defer></script>
+<link rel="stylesheet" href="air-mail-stop.css?v=1">
+<script type="module" src="air-mail-stop.js?v=1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -18,15 +20,16 @@
 <h2>Places</h2>
 <div class="places-layout">
 <section class="globe-panel" aria-label="Interactive globe">
-<svg id="globe" viewBox="0 0 640 600" tabindex="0" role="group" aria-label="Earth. Drag or use arrow keys to rotate; use plus and minus to zoom."><title>Places on Earth</title></svg>
+<div class="atlas-stage"><svg id="globe" viewBox="0 0 640 600" tabindex="0" role="group" aria-label="Earth. Drag or use arrow keys to rotate; use plus and minus to zoom."><title>Places on Earth</title></svg>
 <div class="map-info"><button id="close-place" type="button" aria-label="Close place details">×</button><section id="place-detail" aria-live="polite" hidden></section></div>
-<p class="map-world-key">Gray · Not yet visited &nbsp; Colors · Visited &nbsp; City illustrations · Zoom to discover</p>
-<div class="globe-controls"><span>Drag to rotate · Scroll to zoom</span><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="rotate-globe" type="button" aria-pressed="true">Pause rotation</button><a href="arcade.html">Play Air Mail ↗</a><button id="reset-globe" type="button">Reset</button></div>
-<div class="residence-key"><span class="key-home">Lived</span><span class="key-conference">Conference</span><span class="key-travel">Trip</span></div>
+</div>
+<div class="atlas-key"><span class="ink-visited">Visited</span><span class="ink-unvisited">Unvisited</span><span class="atlas-tip">Select an illustration for visits</span></div>
+<div class="globe-controls"><span>Drag to rotate · Scroll or pinch to zoom</span><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="rotate-globe" type="button" aria-pressed="true">Pause rotation</button><button id="reset-globe" type="button">Reset</button></div>
+<div class="air-mail-stop"></div>
 <p id="globe-status" role="status" aria-live="polite"></p>
 </section>
 <aside class="places-sidebar">
-<h3>Places</h3><div id="visited-list"></div>
+<h3>Visited places</h3><div id="visited-list"></div>
 
 </aside></div>
 <footer><p>Map: Natural Earth · <a href="https://github.com/topojson/world-atlas">World Atlas</a> · Boundaries: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html">US Census</a></p><a href="index.html?v=nav25">Back to research ↑</a></footer>

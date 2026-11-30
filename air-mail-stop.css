@@ -1,0 +1,37 @@
+.air-mail-stop { margin: 0 0 24px; }
+.globe-panel .air-mail-stop { margin: 18px 0 0; }
+.mail-ticket {
+  display: flex; align-items: center; gap: clamp(12px, 2vw, 21px); width: 100%;
+  min-height: 76px; padding: 9px clamp(14px, 2.7vw, 28px) 9px 18px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-align: left;
+  background: linear-gradient(105deg, color-mix(in srgb, #d9aa7e 10%, var(--surface)), var(--surface) 65%);
+  cursor: pointer; font: inherit;
+}
+.mail-ticket:hover, .mail-ticket:focus-visible { border-color: color-mix(in srgb, #aa6951 55%, var(--line)); }
+.mail-ticket:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.mail-stamp {
+  position: relative; flex: none; background: #fff1d6; padding: 5px; transform: rotate(-4deg);
+  mask: linear-gradient(#000 0 0) center / calc(100% - 5px) calc(100% - 5px) no-repeat,
+        radial-gradient(circle at center, #000 65%, transparent 70%) 0 0 / 7px 7px round;
+}
+.mail-stamp canvas { width: 76px; height: auto; display: block; image-rendering: pixelated; }
+.mail-copy { display: grid; gap: 3px; }
+.mail-title { font: italic 600 23px/1 Georgia, serif; letter-spacing: -.7px; }
+.mail-note { font: 12px/1.4 var(--sans); color: var(--muted); }
+.mail-cue { margin-left: auto; align-self: stretch; display: inline-flex; align-items: center; gap: 8px;
+  border-left: 1px dashed var(--line); padding-left: clamp(12px, 2.5vw, 24px); font: 600 12px var(--sans); }
+.mail-glyph { width: 20px; height: 20px; background: var(--ink); display: grid; place-items: center; border-radius: 50%; }
+.mail-glyph::after { content: ''; width: 0; height: 0; margin-left: 2px; border: solid transparent; border-width: 4px 0 4px 6px; border-left-color: var(--surface); }
+.mail-ticket[aria-expanded="true"] { border-radius: 8px 8px 0 0; border-bottom-color: transparent; }
+.mail-ticket[aria-expanded="true"] .mail-glyph::after { width: 8px; height: 2px; border: 0; margin: 0; background: var(--surface); }
+.mail-drawer { padding: clamp(8px, 2vw, 18px); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; background: var(--surface); }
+.mail-loading { margin: 4px; color: var(--muted); font-size: 13px; }
+.mail-loading:empty { display: none; }
+@media (max-width: 450px) {
+  .mail-ticket { gap: 10px; padding: 8px 10px; min-height: 66px; }
+  .mail-stamp canvas { width: 57px; }
+  .mail-title { font-size: 20px; }
+  .mail-note { font-size: 11px; }
+  .mail-cue { padding-left: 8px; gap: 5px; }
+}
+@media print { .air-mail-stop { display: none; } }
