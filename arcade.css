@@ -38,3 +38,16 @@ canvas:focus-visible { outline-offset:-3px }
 #post-score[hidden] { display:none }
 #initials { width:4.5em; padding:6px; text-transform:uppercase }
 @media(max-width:500px){.instruments { padding:8px; gap:4px; font-size:9px }.instruments b { margin-left:2px; font-size:13px }}
+
+:host { display: block; }
+.game-surface { color: var(--ink, #253c43); font: 15px/1.5 system-ui, sans-serif; }
+.game-surface .keys, .game-surface #board-status, .game-surface .tabs button { color: var(--muted, #516366); }
+.game-surface .tabs button[aria-pressed="true"] { background: var(--ink, #203b46); color: var(--surface, #fff8e8); }
+.game-surface .records { margin-bottom: 0; border-color: var(--line, #aab6a9); }
+.game-surface .records li { border-color: var(--line, #d8d5c9); }
+@media (max-width: 500px) {
+  .records-head { flex-wrap: wrap; }
+  .bar { flex-wrap: wrap; padding: 8px; gap: 5px; }
+  .bar button { padding: 8px 10px; }
+  .inputs { margin: 12px 0; }
+}

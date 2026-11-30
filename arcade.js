@@ -1,8 +1,37 @@
-(() => {
-  const canvas = document.querySelector('canvas');
+import {createAirMailBoard} from './arcade-board.js';
+import {drawMailPlane} from './air-mail-art.js';
+
+export async function mountAirMail(host) {
+  const root = host.attachShadow({mode: 'open'});
+  const sheet = document.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = new URL('./arcade.css?v=2', import.meta.url).href;
+  const styled = new Promise((resolve, reject) => {
+    sheet.onload = resolve;
+    sheet.onerror = () => reject(new Error('Game stylesheet unavailable'));
+  });
+  root.append(sheet);
+  await styled;
+  const surface = document.createElement('div');
+  surface.className = 'game-surface';
+  surface.innerHTML = `<section class="cabinet" aria-label="Air Mail arcade game">
+<div class="instruments"><span>DISTANCE <b id="distance">0 m</b></span><span>SCORE <b id="score">0</b></span><span>STAMPS <b id="stamps">0</b></span><span>LIVES <b id="lives">♥♥♥</b></span></div>
+<canvas width="640" height="216" tabindex="0" aria-label="Airfield. Run automatically. Use left to slow down, right to speed up, and Space or Up to jump.">Air Mail requires canvas support.</canvas>
+<div class="bar"><div role="status" id="status">Ready for pickup.</div><button type="button" id="finish" hidden>End run</button><button type="button" id="action">Start game</button></div>
+</section>
+<div class="inputs" aria-label="Game controls"><button type="button" data-control="left" aria-label="Slow down">Slow</button><button type="button" data-control="right" aria-label="Speed up">Fast</button><button type="button" data-control="jump">Jump ↑</button></div>
+<p class="keys">← slow · → fast <i>·</i> Space jump / double jump <i>·</i> Esc pause</p>
+<section class="records" aria-labelledby="records-title">
+<div class="records-head"><h2 id="records-title">Leaderboard</h2><div class="tabs"><button id="device" aria-pressed="true">This device</button><button id="world" aria-pressed="false">World</button></div></div>
+<form id="post-score" hidden><label>Initials <input id="initials" required maxlength="3" pattern="[A-Za-z]{1,3}" placeholder="ABC" autocomplete="off"></label><button>Post score</button></form>
+<p id="board-status" role="status"></p><ol id="rankings"></ol>
+</section>`;
+  root.append(surface);
+  const board = createAirMailBoard(root);
+  const canvas = root.querySelector('canvas');
   const g = canvas.getContext('2d');
-  const action = document.querySelector('#action');
-  const status = document.querySelector('#status');
+  const action = root.querySelector('#action');
+  const status = root.querySelector('#status');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const tileWidth = 640, floor = 190, blockWidth = 336;
   const routes = [
@@ -53,29 +82,31 @@
     extendCourse(); updateHud();
   }
   function updateHud() {
-    document.querySelector('#distance').textContent=distance+' m';
-    document.querySelector('#score').textContent=points;
-    document.querySelector('#stamps').textContent=count;
-    document.querySelector('#lives').textContent='♥'.repeat(hearts)+'♡'.repeat(3-hearts);
+    root.querySelector('#distance').textContent=distance+' m';
+    root.querySelector('#score').textContent=points;
+    root.querySelector('#stamps').textContent=count;
+    root.querySelector('#lives').textContent='♥'.repeat(hearts)+'♡'.repeat(3-hearts);
   }
   function endRun() {
     if (mode!=='playing' && mode!=='paused') return;
     setMode('over');
     status.textContent = 'Final score: '+points+' · '+distance+' m';
-    AirMailBoard.finish(points,distance);
+    board.finish(points,distance);
   }
-  document.querySelector('#finish').onclick=endRun;
-  function setMode(next) {
+  root.querySelector('#finish').onclick=endRun;
+  function setMode(next, focusControl = true) {
     mode = next; held.clear(); jumpBuffer = 0;
     action.textContent = {playing:'Pause',paused:'Resume',over:'Fly again'}[next];
     status.textContent = {playing:'Follow the mail trail →',paused:'Paused.',over:'Run complete.'}[next];
-    document.querySelector('#finish').hidden = next!=='paused';
+    root.querySelector('#finish').hidden = next!=='paused';
+    if (!focusControl) return;
+    if (next === 'playing') requestDraw();
     if (next === 'playing') canvas.focus({preventScroll:true});
     else action.focus({preventScroll:true});
   }
   action.onclick = () => {
     if (mode === 'playing') setMode('paused');
-    else { if (mode !== 'paused') { reset(); AirMailBoard.start(); } setMode('playing'); }
+    else { if (mode !== 'paused') { reset(); board.start(); } setMode('playing'); }
   };
   function press(id,control) {
     if (mode !== 'playing' || held.has(id)) return;
@@ -88,14 +119,20 @@
     if (e.code === 'Escape' && mode === 'playing') setMode('paused');
   };
   window.addEventListener('keyup', e => held.delete(e.code));
-  document.querySelectorAll('[data-control]').forEach(button => {
+  root.querySelectorAll('[data-control]').forEach(button => {
     button.onpointerdown = e => {
       e.preventDefault(); button.setPointerCapture(e.pointerId); press(e.pointerId,button.dataset.control);
     };
     button.onlostpointercapture = e => held.delete(e.pointerId);
   });
-  window.addEventListener('blur', () => { if (mode === 'playing') setMode('paused'); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') setMode('paused'); });
+  function pause() {
+    if (mode === 'playing') setMode('paused', false);
+  }
+  window.addEventListener('blur', pause);
+  host.addEventListener('focusout', event => {
+    if (event.relatedTarget && !root.contains(event.relatedTarget) && event.relatedTarget !== host) pause();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   function planeX() {
     if(mode==='ready') return ((clock*32+canvas.width*.71+75)%(canvas.width+160))-75;
     return delivery ? delivery.target+(clock-delivery.release)*200 : camera-100;
@@ -153,19 +190,6 @@
   function rect(x,y,w,h,c) { g.fillStyle=c; g.fillRect(Math.round(x),Math.round(y),w,h); }
   function poly(points,color) {
     g.fillStyle=color; g.beginPath(); points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.fill();
-  }
-  function plane(x,y) {
-    g.save(); g.translate(Math.round(x),Math.round(y));
-    // A tug line, fluttering swallowtail pennant and two-blade propeller.
-    const lift=Math.round(Math.sin(clock*4)*2);
-    rect(-42,1,22,1,'#6b777a');
-    poly([[-81,-4+lift],[-42,-6],[-42,6],[-81,8+lift],[-77,2+lift]],'#f9e6b9');
-    g.fillStyle='#99523f'; g.font='bold 8px monospace'; g.fillText('AIR MAIL',-79,4+lift);
-    poly([[-23,0],[-23,-10],[-18,-10],[-14,-2],[-1,-2],[3,-8],[11,-8],[14,-3],[22,-2],[23,2],[16,5],[-12,5]],'#bc4a39');
-    rect(4,-7,6,4,'#a3dadb'); rect(-13,1,32,2,'#f9d78f');
-    poly([[-3,2],[10,2],[-3,12],[-14,12]],'#913f39');
-    rect(22,-1,3,3,'#453f41'); const blade=2+Math.abs(Math.sin(clock*28))*8;
-    rect(24,-blade,2,blade*2,'#4d5559'); g.restore();
   }
   function scene() {
     const w=canvas.width, t=clock;
@@ -255,16 +279,44 @@
     rect(-5,-21,10,3,'#c65140');rect(-3,-19,11,2,'#d86046');rect(3,-17,1,2,'#263b42');
     rect(-3,-13,9,2,'#ffcf72');rect(-8,-12,5,2,'#ec9450');
     rect(-4-stride,-4,4,4,'#253840');rect(2+stride,-4,4,4,'#253840');g.restore();
-    plane(planeX(),planeY());
+    drawMailPlane(g, planeX(), planeY(), clock);
     sparks.forEach((p,i)=>rect(p.x,p.y,2,2,inks[i%3]));g.restore();
   }
-  function frame(now) {
-    const dt=Math.min((now-previous)/1000,.05); previous=now;
-    const width=canvas.clientWidth<530?360:640;
-    if (canvas.width!==width) canvas.width=width;
-    if (mode==='playing') { clock+=dt; step(dt); }
-    else if (mode==='ready'&&!reduced.matches) clock+=dt;
-    scene(); requestAnimationFrame(frame);
+  let onScreen = true, frameId = 0;
+  function requestDraw() {
+    if (onScreen && !frameId) frameId = requestAnimationFrame(frame);
   }
-  reset(); requestAnimationFrame(frame);
-})();
+  function frame(now) {
+    frameId = 0;
+    if (!onScreen || !host.getClientRects().length) return;
+    const dt = Math.min((now - previous) / 1000, .05);
+    previous = now;
+    const width = canvas.clientWidth < 530 ? 360 : 640;
+    if (canvas.width !== width) canvas.width = width;
+    if (mode === 'playing') { clock += dt; step(dt); }
+    else if (mode === 'ready' && !reduced.matches) clock += dt;
+    scene();
+    if (mode === 'playing' || (mode === 'ready' && !reduced.matches)) requestDraw();
+  }
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    if (onScreen) requestDraw();
+    else pause();
+  }).observe(canvas);
+  new ResizeObserver(requestDraw).observe(surface);
+  reduced.addEventListener('change', requestDraw);
+  reset(); requestDraw();
+  return {
+    pause,
+    play() {
+      if (mode === 'ready' || mode === 'paused') action.click();
+      else if (mode === 'over') action.focus({preventScroll:true});
+      requestDraw();
+    }
+  };
+}
+
+const standalone = document.querySelector('[data-standalone-air-mail]');
+if (standalone) mountAirMail(standalone).catch(() => {
+  standalone.textContent = 'Air Mail could not load. Reload to try again.';
+});

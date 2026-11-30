@@ -1,11 +1,11 @@
-const AirMailBoard = (() => {
+export function createAirMailBoard(root) {
   const key = 'air-mail-distance-v1';
   const base = 'https://air-mail-scores.subright.workers.dev';
   const online = location.hostname === 'subright85.github.io';
-  const list = document.querySelector('#rankings');
-  const message = document.querySelector('#board-status');
-  const form = document.querySelector('#post-score');
-  const input = document.querySelector('#initials');
+  const list = root.querySelector('#rankings');
+  const message = root.querySelector('#board-status');
+  const form = root.querySelector('#post-score');
+  const input = root.querySelector('#initials');
   let device = [];
   try {
     const saved = JSON.parse(localStorage.getItem(key));
@@ -31,7 +31,7 @@ const AirMailBoard = (() => {
   }
   async function select(next) {
     tab=next; const serial=++request;
-    for(const name of ['device','world']) document.getElementById(name).setAttribute('aria-pressed',String(name===tab));
+    for(const name of ['device','world']) root.getElementById(name).setAttribute('aria-pressed',String(name===tab));
     if(tab==='device') { show(device,'Finish a run to set the first score.'); return; }
     list.replaceChildren();
     if(!online) { message.textContent='World scores are available on the live arcade.'; return; }
@@ -41,7 +41,7 @@ const AirMailBoard = (() => {
       if(serial===request) show(rows,'Be the first pilot on the board.');
     } catch { if(serial===request) message.textContent='World leaderboard is offline. Your device records are still available.'; }
   }
-  for(const name of ['device','world']) document.getElementById(name).onclick=()=>select(name);
+  for(const name of ['device','world']) root.getElementById(name).onclick=()=>select(name);
   form.onsubmit=async e=>{
     e.preventDefault();
     const run=result, name=input.value.trim().toUpperCase();
@@ -72,4 +72,4 @@ const AirMailBoard = (() => {
       else if(online) message.textContent='World scoring was offline for this run.';
     }
   };
-})();
+}
