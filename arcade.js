@@ -1,11 +1,60 @@
 import {createAirMailBoard} from './arcade-board.js?v=2';
-import {drawMailPlane} from './air-mail-art.js';
+import {drawMailPlane, drawCourier} from './air-mail-art.js?v=5';
+
+// Fit the view to whole device pixels. The browser UI remains independently responsive.
+export function fitMailPixels(cssWidth, dpr = 1) {
+  const deviceWidth = Math.max(1, Math.floor(cssWidth * dpr + 1e-7));
+  const preferredView = cssWidth < 530 ? 320 : 560;
+  const zoom = Math.max(1, Math.round(deviceWidth / preferredView));
+  const width = Math.floor(deviceWidth / zoom);
+  return {width, zoom, cssWidth:width * zoom / dpr, cssHeight:216 * zoom / dpr};
+}
+
+const dispatchHints = {
+  'Stamp trail':'Follow the mail trail →',
+  'Clean flight':'Avoid crates. A hit restarts the clean stretch.',
+  'Airdrop catch':'Watch for the pilot’s blue parcel.',
+  'Stamp sprint':'Try the moving decks to reach more stamps.'
+};
+const missions = [
+  {key:'stamp', title:'Stamp trail', target:5},
+  {key:'clean', title:'Clean flight', target:35, unit:' m'},
+  {key:'air', title:'Airdrop catch', target:1},
+  {key:'stamp', title:'Stamp sprint', target:8}
+];
+
+// Side missions are independent of the leaderboard and never reset the run.
+export function createMailDispatch() {
+  let completed = 0, progress = 0, startMetres = 0, distance = 0;
+  return {
+    update({metres, stamps = 0, drops = 0, hit = false}) {
+      distance = metres;
+      const mission = missions[completed % missions.length];
+      if (mission.key === 'clean') {
+        if (hit) startMetres = distance;
+        progress = Math.max(0, distance - startMetres);
+      } else {
+        progress += mission.key === 'air' ? drops : stamps;
+      }
+      if (progress < mission.target) return null;
+      completed++;
+      progress = 0;
+      startMetres = distance;
+      return mission.title;
+    },
+    read() {
+      const {title, target, unit = ''} = missions[completed % missions.length];
+      return {title, target, unit, progress, completed};
+    }
+  };
+}
+
 
 export async function mountAirMail(host) {
   const root = host.attachShadow({mode: 'open'});
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet';
-  sheet.href = new URL('./arcade.css?v=2', import.meta.url).href;
+  sheet.href = new URL('./arcade.css?v=6', import.meta.url).href;
   const styled = new Promise((resolve, reject) => {
     sheet.onload = resolve;
     sheet.onerror = () => reject(new Error('Game stylesheet unavailable'));
@@ -15,11 +64,22 @@ export async function mountAirMail(host) {
   const surface = document.createElement('div');
   surface.className = 'game-surface';
   surface.innerHTML = `<section class="cabinet" aria-label="Air Mail arcade game">
+<div class="flight-banner">
+  <div><span class="flight-kicker">AIR MAIL SERVICE</span><strong id="flight-route">Bay Airfield</strong></div>
+  <span id="flight-phase">PRE-FLIGHT</span>
+</div>
 <div class="instruments"><span>DISTANCE <b id="distance">0 m</b></span><span>SCORE <b id="score">0</b></span><span>STAMPS <b id="stamps">0</b></span><span>LIVES <b id="lives">♥♥♥</b></span></div>
-<canvas width="640" height="216" tabindex="0" aria-label="Airfield. Run automatically. Use left to slow down, right to speed up, and Space or Up to jump.">Air Mail requires canvas support.</canvas>
-<div class="bar"><div role="status" id="status">Ready for pickup.</div><button type="button" id="finish" hidden>End run</button><button type="button" id="action">Start game</button></div>
+<div class="dispatch" aria-label="Optional dispatch challenge"><span>DISPATCH</span><strong id="dispatch-title"></strong><span id="dispatch-progress"></span><span id="dispatch-cleared" aria-label="Dispatches completed"></span></div>
+<div class="airfield"><canvas width="640" height="216" tabindex="0" aria-label="Airfield. Enter starts or resumes. Run automatically. Use left to slow down, right to speed up, and Space or Up to jump.">Air Mail requires canvas support.</canvas></div>
+<div class="bar"><div role="status" id="status">You run automatically. Jump through the first trail of stamps.</div><button type="button" id="finish" hidden>End run</button><button type="button" id="action">Start game</button></div>
 </section>
-<div class="inputs" aria-label="Game controls"><button type="button" data-control="left" aria-label="Slow down">Slow</button><button type="button" data-control="right" aria-label="Speed up">Fast</button><button type="button" data-control="jump">Jump ↑</button></div>
+<div class="inputs" role="group" aria-label="Game controls">
+  <div class="throttle" role="group" aria-label="Speed control">
+    <button type="button" data-control="left" aria-label="Slow down"><span aria-hidden="true">‹</span> Slow</button>
+    <button type="button" data-control="right" aria-label="Speed up">Fast <span aria-hidden="true">›</span></button>
+  </div>
+  <button type="button" class="jump-key" data-control="jump" aria-label="Jump ↑"><span aria-hidden="true">↑</span> Jump</button>
+</div>
 <p class="keys">← slow · → fast <i>·</i> Space jump / double jump <i>·</i> Esc pause</p>
 <section class="records" aria-labelledby="records-title">
 <div class="records-head"><h2 id="records-title">Leaderboard</h2><div class="tabs"><button id="device" aria-pressed="true">This device</button><button id="world" aria-pressed="false">World</button></div></div>
@@ -29,9 +89,14 @@ export async function mountAirMail(host) {
   root.append(surface);
   const board = createAirMailBoard(root);
   const canvas = root.querySelector('canvas');
+  const airfield = root.querySelector('.airfield');
+  const routeLabel = root.querySelector('#flight-route');
+  const phaseLabel = root.querySelector('#flight-phase');
   const g = canvas.getContext('2d');
   const action = root.querySelector('#action');
   const status = root.querySelector('#status');
+  const dispatchUI = Object.fromEntries(['title','progress','cleared'].map(key => [key, root.querySelector('#dispatch-'+key)]));
+  let dispatch, dispatchLine, dispatchUntil;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const tileWidth = 640, floor = 190, blockWidth = 336;
   const routes = [
@@ -42,7 +107,7 @@ export async function mountAirMail(host) {
   ];
   let decks, crates, stamps, drops, nextBlock, points, hearts, distance, hurt, delivery;
   const inks = ['#fbda83','#f9ba99','#f5e8b8'];
-  let mode = 'ready', player, count, camera, clock = 0, previous = 0;
+  let mode = 'ready', player, count, camera, clock = 0, previous = null;
   const held = new Map();
   let airJump = true, jumpBuffer = 0, grace = 0, sparks = [];
 
@@ -79,7 +144,9 @@ export async function mountAirMail(host) {
     count=points=distance=camera=nextBlock=clock=jumpBuffer=hurt=0;
     hearts=3; grace=.1; airJump=true; delivery=null;
     decks=[]; crates=[]; stamps=[]; drops=[]; sparks=[]; held.clear();
-    extendCourse(); updateHud();
+    dispatch=createMailDispatch(); dispatchLine=''; dispatchUntil=0;
+    routeLabel.textContent=routes[0].name;
+    extendCourse(); updateHud(); updateDispatch();
   }
   function updateHud() {
     root.querySelector('#distance').textContent=distance+' m';
@@ -87,15 +154,25 @@ export async function mountAirMail(host) {
     root.querySelector('#stamps').textContent=count;
     root.querySelector('#lives').textContent='♥'.repeat(hearts)+'♡'.repeat(3-hearts);
   }
+  function updateDispatch() {
+    const {title, target, unit, progress, completed} = dispatch.read();
+    const values = {title, progress:progress+'/'+target+unit, cleared:completed+' ✓'};
+    for (const [key, value] of Object.entries(values)) {
+      if (dispatchUI[key].textContent !== value) dispatchUI[key].textContent = value;
+    }
+  }
   function endRun() {
     if (mode!=='playing' && mode!=='paused') return;
     setMode('over');
-    status.textContent = 'Final score: '+points+' · '+distance+' m';
+    status.textContent = 'Final score: '+points+' · '+distance+' m · '+dispatch.read().completed+' dispatches';
     board.finish(points,distance);
   }
   root.querySelector('#finish').onclick=endRun;
   function setMode(next, focusControl = true) {
     mode = next; held.clear(); jumpBuffer = 0;
+    phaseLabel.textContent = {playing:'IN FLIGHT',paused:'ON HOLD',over:'LANDED'}[next];
+    // The first frame after start/resume only redraws. Paused or idle time is not gameplay.
+    if (next === 'playing') previous = null;
     action.textContent = {playing:'Pause',paused:'Resume',over:'Fly again'}[next];
     status.textContent = {playing:'Follow the mail trail →',paused:'Paused.',over:'Run complete.'}[next];
     root.querySelector('#finish').hidden = next!=='paused';
@@ -115,6 +192,11 @@ export async function mountAirMail(host) {
   }
   const keys = {ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',Space:'jump',KeyW:'jump'};
   canvas.onkeydown = e => {
+    if (e.code === 'Enter' && mode !== 'playing') {
+      e.preventDefault();
+      if (!e.repeat) action.click();
+      return;
+    }
     if (keys[e.code]) { e.preventDefault(); if (!e.repeat) press(e.code,keys[e.code]); }
     if (e.code === 'Escape' && mode === 'playing') setMode('paused');
   };
@@ -163,9 +245,10 @@ export async function mountAirMail(host) {
     if(player.vy>=0 && player.y>=landing) {
       player.y=landing; player.vy=0; grace=.09; airJump=true;
     }
+    let hit=false, picked=0, airdrops=0;
     for(const crate of crates) {
       if(!crate.hit && !hurt && player.x+4>crate.x && player.x-4<crate.x+crate.w && player.y>floor-crate.h+2) {
-        crate.hit=true; hearts--; hurt=1;
+        crate.hit=true; hearts--; hurt=1; hit=true;
         if(hearts===0) { updateHud(); endRun(); return; }
       }
     }
@@ -180,10 +263,23 @@ export async function mountAirMail(host) {
       if(s.deck) s.x=s.deck.x+s.deck.w/2;
       if(s.air) s.y=Math.min(s.landing,s.y+53*dt);
       if(Math.abs(player.x-s.x)<12 && Math.abs(player.y-10-s.y)<16) {
-        s.collected=true; count++; points+=s.air?200:100;
+        s.collected=true; count++; picked++; if(s.air) airdrops++; points+=s.air?200:100;
         for(let i=0;i<6;i++) sparks.push({x:s.x,y:s.y,dx:Math.cos(i)*30,dy:-30+Math.sin(i)*20,life:.4});
       }
     }
+    const cleared = dispatch.update({metres:distance, stamps:picked, drops:airdrops, hit});
+    if (cleared) {
+      dispatchLine = cleared+' complete ✓';
+      dispatchUntil = clock+2.2;
+      if (!reduced.matches) {
+        for (let i=0; i<12; i++) sparks.push({x:player.x,y:player.y-14,dx:Math.cos(i)*54,dy:-48+Math.sin(i)*32,life:.55});
+      }
+    }
+    const message = clock < dispatchUntil ? dispatchLine : dispatchHints[dispatch.read().title];
+    if (status.textContent !== message) status.textContent = message;
+    const nextRoute = routes[Math.floor(camera/(tileWidth*3))%routes.length].name;
+    if (routeLabel.textContent !== nextRoute) routeLabel.textContent = nextRoute;
+    updateDispatch();
     for(const p of sparks) { p.x+=p.dx*dt; p.y+=p.dy*dt; p.life-=dt; }
     sparks=sparks.filter(p=>p.life>0); updateHud();
   }
@@ -274,26 +370,37 @@ export async function mountAirMail(host) {
       rect(s.x-3,y-3,6,6,s.air?'#57979b':'#df7c51');rect(s.x-1,y-2,2,3,'#fff1c7');
     }
     g.save();g.translate(Math.round(player.x),Math.round(player.y));if(hurt>0) g.globalAlpha=.55;
-    const stride=mode==='playing'&&player.vy===0?Math.round(Math.sin(t*19)*2):0;
-    rect(-6,-13,4,8,'#9e6444');rect(-4,-14,9,10,'#274652');rect(-3,-20,8,7,'#efb481');
-    rect(-5,-21,10,3,'#c65140');rect(-3,-19,11,2,'#d86046');rect(3,-17,1,2,'#263b42');
-    rect(-3,-13,9,2,'#ffcf72');rect(-8,-12,5,2,'#ec9450');
-    rect(-4-stride,-4,4,4,'#253840');rect(2+stride,-4,4,4,'#253840');g.restore();
+    const stride=mode==='playing'&&player.vy===0?Math.round(Math.sin(t*19)):0;
+    drawCourier(g,stride,player.vy!==0);
+    g.restore();
     drawMailPlane(g, planeX(), planeY(), clock);
     sparks.forEach((p,i)=>rect(p.x,p.y,2,2,inks[i%3]));g.restore();
   }
-  let onScreen = true, frameId = 0;
+  let onScreen = true, frameId = 0, geometry, geometryDirty = true;
+  function resizeField() {
+    const dpr = window.devicePixelRatio || 1;
+    if (!geometryDirty && geometry?.dpr === dpr) return;
+    const frameWidth = airfield.getBoundingClientRect().width;
+    if (!frameWidth) return;
+    const view = fitMailPixels(frameWidth,dpr);
+    if (canvas.width !== view.width) canvas.width = view.width;
+    canvas.style.width = view.cssWidth+'px';
+    canvas.style.height = view.cssHeight+'px';
+    g.imageSmoothingEnabled = false;
+    geometry = {dpr}; geometryDirty = false;
+    camera=Math.max(0,player.x-canvas.width*.30);
+    extendCourse();
+  }
   function requestDraw() {
     if (onScreen && !frameId) frameId = requestAnimationFrame(frame);
   }
   function frame(now) {
     frameId = 0;
     if (!onScreen || !host.getClientRects().length) return;
-    const dt = Math.min((now - previous) / 1000, .05);
+    const dt = previous === null ? 0 : Math.min((now - previous) / 1000, .05);
     previous = now;
-    const width = canvas.clientWidth < 530 ? 360 : 640;
-    if (canvas.width !== width) canvas.width = width;
-    if (mode === 'playing') { clock += dt; step(dt); }
+    resizeField();
+    if (mode === 'playing' && dt > 0) { clock += dt; step(dt); }
     else if (mode === 'ready' && !reduced.matches) clock += dt;
     scene();
     if (mode === 'playing' || (mode === 'ready' && !reduced.matches)) requestDraw();
@@ -303,20 +410,22 @@ export async function mountAirMail(host) {
     if (onScreen) requestDraw();
     else pause();
   }).observe(canvas);
-  new ResizeObserver(requestDraw).observe(surface);
+  const layoutChanged = () => { geometryDirty = true; requestDraw(); };
+  new ResizeObserver(layoutChanged).observe(airfield);
+  window.addEventListener('resize',layoutChanged,{passive:true});
   reduced.addEventListener('change', requestDraw);
   reset(); requestDraw();
   return {
     pause,
-    play() {
-      if (mode === 'ready' || mode === 'paused') action.click();
-      else if (mode === 'over') action.focus({preventScroll:true});
+    open() {
+      action.focus({preventScroll:true});
+      geometryDirty = true;
       requestDraw();
     }
   };
 }
 
-const standalone = document.querySelector('[data-standalone-air-mail]');
+const standalone = globalThis.document?.querySelector('[data-standalone-air-mail]');
 if (standalone) mountAirMail(standalone).catch(() => {
   standalone.textContent = 'Air Mail could not load. Reload to try again.';
 });

@@ -1,4 +1,4 @@
-import {drawMailPlane} from './air-mail-art.js';
+import {drawMailPlane} from './air-mail-art.js?v=5';
 
 function illustrate(stamp, time = 0) {
   const g = stamp.getContext('2d');
@@ -22,19 +22,25 @@ function illustrate(stamp, time = 0) {
   drawMailPlane(g, 50 + 4 * Math.sin(time * 2), 28 - 2 * Math.sin(time * 3), time + .3, false);
 }
 
-for (const stop of document.querySelectorAll('.air-mail-stop')) {
-  stop.innerHTML = `
-    <button type="button" class="mail-ticket" aria-expanded="false" aria-controls="mail-game">
-      <span class="mail-stamp" aria-hidden="true"><canvas width="108" height="62"></canvas></span>
-      <span class="mail-copy"><span class="mail-title">Air Mail</span><span class="mail-note">An endless stamp-collecting run</span></span>
-      <span class="mail-cue"><span class="mail-glyph" aria-hidden="true"></span><span class="mail-label">Play</span></span>
-    </button>
-    <div class="mail-drawer" id="mail-game" hidden><div class="mail-game-host"></div><p class="mail-loading" role="status"></p></div>`;
-  const button = stop.querySelector('button');
+function installStamp(stop) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'mail-ticket';
+  button.setAttribute('aria-controls', 'mail-game');
+  button.setAttribute('aria-expanded', 'false');
+  function setLabel(label) {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  setLabel('Play Air Mail');
+  button.innerHTML = '<canvas width="108" height="62" aria-hidden="true"></canvas>';
+  stop.closest('.globe-panel').querySelector('.globe-controls').append(button);
+  stop.innerHTML = `<div class="mail-drawer" id="mail-game" hidden>
+    <div class="mail-game-host"></div><p class="mail-loading" role="status"></p>
+  </div>`;
   const drawer = stop.querySelector('.mail-drawer');
   const notice = stop.querySelector('.mail-loading');
-  const label = stop.querySelector('.mail-label');
-  const stamp = stop.querySelector('canvas');
+  const stamp = button.querySelector('canvas');
   let loading, game, animation = 0;
   illustrate(stamp);
   function animateStamp() {
@@ -53,16 +59,16 @@ for (const stop of document.querySelectorAll('.air-mail-stop')) {
     const opening = drawer.hidden;
     drawer.hidden = !opening;
     button.setAttribute('aria-expanded', String(opening));
-    label.textContent = opening ? 'Close' : 'Open';
+    setLabel(opening ? 'Close Air Mail' : 'Open Air Mail');
     if (!opening) { game?.pause(); return; }
     if (!loading) {
       notice.textContent = 'Loading Air Mail…';
-      loading = import('./arcade.js?v=2').then(module => module.mountAirMail(stop.querySelector('.mail-game-host')));
+      loading = import('./arcade.js?v=6').then(module => module.mountAirMail(stop.querySelector('.mail-game-host')));
     }
     try {
       game = await loading;
       notice.textContent = '';
-      if (!drawer.hidden) game.play();
+      if (!drawer.hidden) game.open();
     } catch {
       loading = null;
       stop.querySelector('.mail-game-host').replaceWith(Object.assign(document.createElement('div'), {className: 'mail-game-host'}));
@@ -70,3 +76,6 @@ for (const stop of document.querySelectorAll('.air-mail-stop')) {
     }
   });
 }
+
+const globeStop = document.querySelector('.globe-panel .air-mail-stop');
+if (globeStop) installStamp(globeStop);
